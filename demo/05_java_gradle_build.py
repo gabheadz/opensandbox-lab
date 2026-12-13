@@ -1,4 +1,5 @@
 import asyncio
+import os
 import posixpath
 import shlex
 import xml.etree.ElementTree as ET
@@ -19,7 +20,9 @@ from lab_common import (
 )
 
 IMAGE = "gradle:9.3.0-jdk25"
-HOST_SOURCE = Path("/app/example_app/java-demo")
+HOST_SOURCE = Path(
+    os.getenv("LAB_EXAMPLE_APP", "/app/example_app/java-demo")
+).expanduser()
 REMOTE_DIR = "/workspace/java-demo"
 BOOT_JAR = "applications/app-service/build/libs/java-demo.jar"
 TEST_REPORT = (
@@ -76,7 +79,8 @@ async def main() -> None:
     banner("05 - Java 25 + Gradle 9.3.0: compile and test")
     check(
         HOST_SOURCE.is_dir(),
-        f"source not found at {HOST_SOURCE} (is ./example_app mounted?)",
+        f"source not found at {HOST_SOURCE} "
+        "(Docker mode mounts ./example_app; host mode sets LAB_EXAMPLE_APP)",
     )
 
     entries, directories = collect_entries()
