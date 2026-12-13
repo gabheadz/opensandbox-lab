@@ -41,7 +41,22 @@ async def create_sandbox(image: str, *, timeout_minutes: float = 5) -> Sandbox:
         connection_config=connection_config(),
         timeout=timedelta(minutes=timeout_minutes),
         ready_timeout=ready_timeout(),
+        resource=_resource_map("SANDBOX_RESOURCE_LIMITS"),
+        resource_requests=_resource_map("SANDBOX_RESOURCE_REQUESTS"),
     )
+
+
+def _resource_map(name: str) -> dict[str, str] | None:
+    """Parse 'cpu=100m,memory=256Mi' style env values for sandbox resources."""
+    raw = os.getenv(name, "").strip()
+    if not raw:
+        return None
+    resources: dict[str, str] = {}
+    for item in raw.split(","):
+        key, sep, value = item.partition("=")
+        if sep and key.strip() and value.strip():
+            resources[key.strip()] = value.strip()
+    return resources or None
 
 
 def ready_timeout() -> timedelta:

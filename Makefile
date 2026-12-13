@@ -1,11 +1,14 @@
 SHELL := /bin/sh
-COMPOSE := docker compose
+CONTAINER_CLI = docker
+COMPOSE := $(CONTAINER_CLI) compose
 PROFILE := --profile demo
 SERVER_IMAGE := opensandbox/server:release-1.3.0
 EXECD_IMAGE := opensandbox/execd:release-1.3.0
 EGRESS_IMAGE := opensandbox/egress:release-1.3.0
+K8S_SCRIPT := scripts/k8s-demo.sh
 
-.PHONY: help prepare up build demo run verify ps logs down config clean
+.PHONY: help prepare up build demo run verify ps logs down config clean \
+	k8s-check k8s-prepare k8s-demo k8s-run k8s-verify k8s-ps k8s-logs
 
 help:
 	@echo "Targets:"
@@ -19,14 +22,23 @@ help:
 	@echo "  down           Stop the server and demo containers"
 	@echo "  config         Validate docker-compose.yaml"
 	@echo "  clean          Down + remove any leftover sandbox containers"
+	@echo ""
+	@echo "Kubernetes mode (existing cluster; no Docker):"
+	@echo "  k8s-check      Preflight checks and SDK environment bootstrap"
+	@echo "  k8s-prepare    Pull sandbox images into the cluster (first run)"
+	@echo "  k8s-demo       Run scripts 00 -> 05 against the cluster"
+	@echo "  k8s-run SCRIPT=... Run one script, e.g. make k8s-run SCRIPT=03_isolation.py"
+	@echo "  k8s-verify     Run all scripts and assert cleanup via CRs and API"
+	@echo "  k8s-ps         Show BatchSandbox CRs and sandbox pods"
+	@echo "  k8s-logs       Follow the OpenSandbox server logs"
 
 prepare:
-	docker pull $(SERVER_IMAGE)
-	docker pull $(EXECD_IMAGE)
-	docker pull $(EGRESS_IMAGE)
-	docker pull alpine:3.20
-	docker pull python:3.12-slim
-	docker pull gradle:9.3.0-jdk25
+	$(CONTAINER_CLI) pull $(SERVER_IMAGE)
+	$(CONTAINER_CLI) pull $(EXECD_IMAGE)
+	$(CONTAINER_CLI) pull $(EGRESS_IMAGE)
+	$(CONTAINER_CLI) pull alpine:3.20
+	$(CONTAINER_CLI) pull python:3.12-slim
+	$(CONTAINER_CLI) pull gradle:9.3.0-jdk25
 	$(COMPOSE) $(PROFILE) build demo
 
 up:
@@ -44,9 +56,9 @@ run: up build
 
 verify: demo
 	@curl -fsS http://127.0.0.1:8090/health; echo
-	@if docker ps --format '{{.Names}}' | awk '/^sandbox-/{found=1} END{exit !found}'; then \
+	@if $(CONTAINER_CLI) ps --format '{{.Names}}' | awk '/^sandbox-/{found=1} END{exit !found}'; then \
 		echo "ERROR: sandbox containers are still running:"; \
-		docker ps --format '{{.Names}}' | awk '/^sandbox-/'; \
+		$(CONTAINER_CLI) ps --format '{{.Names}}' | awk '/^sandbox-/'; \
 		exit 1; \
 	else \
 		echo "No sandbox containers remain. OK"; \
@@ -55,7 +67,7 @@ verify: demo
 ps:
 	@$(COMPOSE) ps
 	@echo "--- sandbox containers ---"
-	@docker ps --format 'table {{.Names}}\t{{.Image}}\t{{.Ports}}' | awk 'NR==1 || /^sandbox-/'
+	$(CONTAINER_CLI) ps --format 'table {{.Names}}\t{{.Image}}\t{{.Ports}}' | awk 'NR==1 || /^sandbox-/'
 
 logs:
 	$(COMPOSE) logs -f --tail=200 opensandbox-server
@@ -70,6 +82,28 @@ clean:
 	-$(COMPOSE) $(PROFILE) down --remove-orphans
 	@for c in $$(docker ps -a --format '{{.Names}}' | awk '/^sandbox-/'); do \
 		echo "Removing container $$c"; \
-		docker rm -f "$$c"; \
+		$(CONTAINER_CLI) rm -f "$$c"; \
 	done
 	@echo "Cleanup complete."
+
+k8s-check:
+	sh $(K8S_SCRIPT) --check
+
+k8s-prepare:
+	sh $(K8S_SCRIPT) --prepare
+
+k8s-demo:
+	sh $(K8S_SCRIPT) --all
+
+k8s-run:
+	@test -n "$(SCRIPT)" || (echo "Usage: make k8s-run SCRIPT=03_isolation.py"; exit 1)
+	sh $(K8S_SCRIPT) "$(SCRIPT)"
+
+k8s-verify:
+	sh $(K8S_SCRIPT) --all --verify
+
+k8s-ps:
+	sh $(K8S_SCRIPT) --ps
+
+k8s-logs:
+	sh $(K8S_SCRIPT) --logs

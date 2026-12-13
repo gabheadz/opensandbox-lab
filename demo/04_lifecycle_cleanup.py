@@ -12,7 +12,7 @@ from lab_common import (
 
 async def main() -> None:
     banner("04 - Lifecycle, renewal, and cleanup")
-    sandbox = await create_sandbox("alpine:3.20", timeout_minutes=2)
+    sandbox = await create_sandbox("alpine:3.20", timeout_minutes=5)
     try:
         info = await sandbox.get_info()
         print(f"sandbox id : {sandbox.id}")
